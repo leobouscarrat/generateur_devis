@@ -44,7 +44,8 @@ from shapely.geometry import MultiPoint, Polygon
 
 from generateur_devis.extraction.documents import Plan
 from generateur_devis.geometrie import ErreurGeometrie
-from generateur_devis.llm.base import ErreurModele, Image, ModeleVision
+from generateur_devis.llm import ErreurModele
+from generateur_devis.llm.base import Image, ModeleVision
 from generateur_devis.modele3d import construire_profil_2d
 from generateur_devis.schema.piece import Aile, PieceExtraite, Pli
 
@@ -619,7 +620,7 @@ def comparer_geometrique(
             decision_conforme=score >= seuil_iou,
             duree_s=time.perf_counter() - t0,
         )
-    except (ErreurGeometrie, ValueError) as exc:
+    except (ErreurGeometrie, ValueError, OSError) as exc:
         return ComparaisonResultat(
             identifiant=identifiant,
             approche="geometrique",

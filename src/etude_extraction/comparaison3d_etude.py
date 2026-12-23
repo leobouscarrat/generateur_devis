@@ -72,7 +72,11 @@ def construire_cas_etude(
     cas: list[CasEtude] = []
     for idx, ident in enumerate(eligibles):
         niveau = niveaux[idx % len(niveaux)]
-        ech = next(e for e in jeux_par_niveau[niveau].echantillons if e.identifiant == ident)
+        ech = next(
+            (e for e in jeux_par_niveau[niveau].echantillons if e.identifiant == ident), None
+        )
+        if ech is None:
+            continue
         cas.append(
             CasEtude(
                 identifiant=f"{ident}-n{niveau}-ok",
