@@ -24,10 +24,12 @@ dev = [
 ]
 # Dépendances de l'étude de l'extraction seulement (paquet etude_extraction).
 etude = [
+    "build123d>=0.15.0",
     "matplotlib>=3.11.2",
     "numpy>=2",
     "pillow>=11",
     "pyarrow>=26.0.1",
+    "scipy>=1.18.1",
     "shapely>=2.2.0",
 ]
 
