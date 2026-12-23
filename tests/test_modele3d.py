@@ -237,3 +237,29 @@ def test_figure_modele_3d_sans_profil():
     piece.profil_pliage = None
     assert figure_modele_3d(piece, FACTEUR_K) == (None, MESSAGE_SANS_PROFIL)
     assert MESSAGE_SANS_PROFIL == "Pas de profil de pliage : modèle 3D non représenté en V1."
+
+
+@pytest.mark.parametrize(
+    ("elements", "min_sommets"),
+    [
+        ([Aile(longueur=50.0), Pli(angle=90.0, sens="haut"), Aile(longueur=30.0)], 4),
+        (
+            [
+                Aile(longueur=40.0),
+                Pli(angle=90.0, sens="haut"),
+                Aile(longueur=30.0),
+                Pli(angle=90.0, sens="haut"),
+                Aile(longueur=40.0),
+            ],
+            6,
+        ),
+    ],
+    ids=["profil_L", "profil_U"],
+)
+def test_modele_3d_formes_reference_l_et_u(elements, min_sommets):
+    """L et U : solide 3D extrudé sur la largeur (trous/chanfreins non retirés en V1)."""
+    maillage = construire_modele_3d(_piece(elements), FACTEUR_K)
+    assert len(maillage.sommets) >= min_sommets
+    assert len(maillage.faces) >= 1
+    assert maillage.epaisseur_mm == 2.0
+    assert {s[1] for s in maillage.sommets} == {0.0, 60.0}
