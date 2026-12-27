@@ -99,6 +99,8 @@ class Devis(BaseModel):
     flan: Flan
     """Flan de `piece_validee` (issu du même `rechiffrer` que `chiffrage`), figé à la validation."""
     marge: float
+    origine_marge: str | None = None
+    """Origine de la marge posée à la validation (client nommé ou `marge_defaut`), figée (#105)."""
     options: list[BlocFinition] = []
     """Options chiffrées à part (V1 : finition, ex. peinture proposée)."""
     quantite_commandee: int
@@ -175,6 +177,38 @@ class Devis(BaseModel):
         self.marge = marge
         for palier in self.chiffrage.paliers:
             palier.prix_unitaire_eur = palier.cout_unitaire_eur / (1.0 - marge)
+
+    def explication_marge(self) -> str | None:
+        """Texte affiché sous le champ marge : origine, et dernière modification (#105)."""
+        if self.origine_marge is None:
+            return None
+        modifs = [m for m in self.modifications if m.champ == "marge"]
+        if not modifs:
+            return f"Origine de la marge : {self.origine_marge}."
+        return (
+            f"Origine de la marge : modifiée par {modifs[-1].auteur} "
+            f"({formater_marge(self.marge)}) ; initialement {self.origine_marge}."
+        )
+
+
+def marge_initiale(
+    nom_client: str | None, marge_specifique: float | None, marge_defaut: float
+) -> tuple[float, str]:
+    """Marge posée à la validation et son origine : client (nommé) sinon `marge_defaut`.
+
+    La marge par défaut est signalée ⚠️ « à confirmer » (règle « tout champ
+    pré-rempli explique pourquoi », #105).
+    """
+    if marge_specifique is not None:
+        texte = f"marge spécifique du client {nom_client} ({formater_marge(marge_specifique)})"
+        return marge_specifique, texte
+    contexte = (
+        f"le client {nom_client} n'a pas de marge spécifique"
+        if nom_client
+        else "aucun client sélectionné"
+    )
+    texte = f"⚠️ paramètre marge_defaut ({formater_marge(marge_defaut)}), {contexte} : à confirmer"
+    return marge_defaut, texte
 
 
 def emettre(devis: Devis, auteur: str, session: Session) -> HistoriqueDevis:

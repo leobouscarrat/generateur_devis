@@ -42,6 +42,7 @@ from generateur_devis.devis import (
     emettre,
     formater_marge,
     marge_en_pourcentage,
+    marge_initiale,
     pourcentage_en_marge,
     verifier_marge,
 )
@@ -486,6 +487,9 @@ def _ecran_restitution() -> None:
             # Pas de min_value/max_value : une marge administrée hors bornes
             # planterait le widget (#62) ; le refus vient de verifier_marge.
             st.number_input("Marge (%)", key=cle_marge, step=1.0, format="%.1f")
+            explication = devis.explication_marge()
+            if explication:
+                st.caption(explication)
             st.form_submit_button("Appliquer la marge", on_click=_appliquer_marge)
         message_marge = st.session_state.pop(CLE_MESSAGE_MARGE, None)
         if message_marge:
@@ -1489,10 +1493,10 @@ def ecran_validation() -> None:
         ):
             client_id = contexte.get("client_id")
             client = get_client(client_id, session) if client_id else None
-            marge = (
-                client.marge_specifique
-                if client and client.marge_specifique is not None
-                else float(get_parametre("marge_defaut", session))
+            marge, origine_marge = marge_initiale(
+                client.nom if client else None,
+                client.marge_specifique if client else None,
+                float(get_parametre("marge_defaut", session)),
             )
             option = (
                 calculer_bloc_finition(editee, resultat.flan, session, traitement_id=traitement_id)
@@ -1507,6 +1511,7 @@ def ecran_validation() -> None:
                 chiffrage=resultat.chiffrage,
                 flan=resultat.flan,
                 marge=marge,
+                origine_marge=origine_marge,
                 options=[option] if option else [],
                 quantite_commandee=quantite_commandee,
                 auteur=auteur,

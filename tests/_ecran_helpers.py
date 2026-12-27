@@ -119,14 +119,14 @@ def piece_equerre_simple(matiere: str | None = None) -> PieceExtraite:
     )
 
 
-def ouvrir_restitution(piece: PieceExtraite | None = None) -> AppTest:
+def ouvrir_restitution(piece: PieceExtraite | None = None, client_id: str | None = None) -> AppTest:
     """Parcours dépôt sans matière → validation S235JR (Q=100) → écran Restitution."""
     at = AppTest.from_function(lancer_app_devis, default_timeout=30)
     at.session_state[CLE_RESULTAT] = ResultatDevis(
         piece=piece or piece_equerre_simple(), matiere_id=None
     )
     at.session_state[CLE_CONTEXTE] = {
-        "client_id": None,
+        "client_id": client_id,
         "quantites": [1, 100],
         "nom_modele": "test",
     }

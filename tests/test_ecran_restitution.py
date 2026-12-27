@@ -128,6 +128,37 @@ def test_marge_identique_non_journalisee(monkeypatch):
     assert len(at.session_state[CLE_DEVIS].modifications) == nb_modifications
 
 
+def _origine_marge(at: AppTest) -> str:
+    textes = [c.value for c in at.caption if "Origine de la marge" in c.value]
+    assert len(textes) == 1, [c.value for c in at.caption]
+    return textes[0]
+
+
+@pytest.mark.parametrize(
+    ("client_id", "attendus", "a_confirmer"),
+    [
+        ("CLI001", ["marge spécifique du client Client Alpha", "18 %"], False),
+        ("CLI004", ["paramètre marge_defaut", "Client Delta", "25 %"], True),
+        (None, ["paramètre marge_defaut", "aucun client", "25 %"], True),
+    ],
+)
+def test_origine_de_la_marge_pre_remplie(monkeypatch, client_id, attendus, a_confirmer):
+    """#105 : sous le champ Marge, l'origine (client nommé ou marge_defaut à confirmer)."""
+    fabrique_base_memoire(monkeypatch, parametres={"marge_defaut": "0.25"})
+    at = ouvrir_restitution(client_id=client_id)
+
+    origine = _origine_marge(at)
+    for attendu in attendus:
+        assert attendu in origine
+    assert ("⚠️" in origine and "à confirmer" in origine) == a_confirmer
+
+    _appliquer_marge(at, 30.0)
+
+    origine = _origine_marge(at)
+    assert "modifiée par testeur" in origine
+    assert attendus[0] in origine
+
+
 @pytest.mark.parametrize("marge_defaut", ["0.97", "-0.1"])
 def test_marge_administree_hors_plage_bloque_emission_sans_plantage(monkeypatch, marge_defaut):
     """Marge en vigueur hors plage : pas de plantage widget, erreur et émission bloquée."""
