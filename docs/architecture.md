@@ -567,7 +567,7 @@ Chaque modification est datée et attribuée. Les devis déjà émis ne sont pas
 | IA | **Claude Sonnet** (API Anthropic) ; **Qwen** hébergé en interne en repli ; OpenRouter pour les comparaisons. Une interface commune | Choix fondé sur l'étude ; changement de fournisseur sans impact |
 | Photos | Pas de prétraitement imposé en V1 | Sur photo simulée, la lecture reste quasi intacte : à revoir sur les vraies photos de la phase pilote |
 | Pièce à plat et mesures | **Shapely** + **ezdxf** | Polygone 2D, aire, périmètre, export DXF |
-| Modèle 3D | **CadQuery** ou **build123d**, export GLB / STL | Construction paramétrique en Python |
+| Modèle 3D | **build123d** (noyau OpenCascade ; CadQuery écarté : incompatible Python 3.13) | Solide B-rep aux vrais rayons de pliage et vues orthographiques HLR (`solide3d.py`, #107), base de la comparaison au plan |
 | Affichage 3D | **Plotly** (maillage 3D, intégré nativement à Streamlit) | Rotation / zoom sans développement front |
 | Moteur de règles | Types de règles prédéfinis avec paramètres en base | Modifiable par les experts sans exécuter de code arbitraire |
 | Base de données | **SQLite** (V1) → **PostgreSQL** | Simple pour le prototype, migration directe |

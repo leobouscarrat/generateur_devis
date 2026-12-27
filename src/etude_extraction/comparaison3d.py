@@ -22,18 +22,7 @@ from typing import Literal
 
 import matplotlib
 import numpy as np
-from build123d import (
-    Axis,
-    BuildLine,
-    BuildPart,
-    BuildSketch,
-    Part,
-    Plane,
-    Polyline,
-    Pos,
-    extrude,
-    trace,
-)
+from build123d import Axis, Part
 from PIL import Image as PILImage
 from pydantic import BaseModel, ConfigDict
 from scipy import ndimage
@@ -46,22 +35,15 @@ from generateur_devis.extraction.documents import Plan
 from generateur_devis.geometrie import ErreurGeometrie
 from generateur_devis.llm import ErreurModele
 from generateur_devis.llm.base import Image, ModeleVision
-from generateur_devis.modele3d import construire_profil_2d
 from generateur_devis.schema.piece import Aile, PieceExtraite, Pli
+from generateur_devis.solide3d import NomVue, construire_solide_3d, projeter_vue
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-FACTEUR_K_DEFAUT = 0.40
-
 TypePerturbation = Literal["angle_pli", "sens_pli", "longueur_aile", "largeur"]
-NomVue = Literal["dessus", "cote", "devant"]
 
-_AXES_VUES: dict[NomVue, tuple[tuple[float, float, float], tuple[float, float, float], Literal["X", "Y", "Z"]]] = {
-    "dessus": ((0.0, 0.0, 500.0), (0.0, 1.0, 0.0), "Z"),
-    "cote": ((0.0, -500.0, 0.0), (0.0, 0.0, 1.0), "Y"),
-    "devant": ((500.0, 0.0, 0.0), (0.0, 0.0, 1.0), "X"),
-}
+_AXE_PROJECTION: dict[NomVue, Literal["X", "Y", "Z"]] = {"dessus": "Z", "cote": "Y", "devant": "X"}
 
 
 class Silhouette(BaseModel):
@@ -123,42 +105,7 @@ class VuePlanExtraite:
     ratio_aspect: float
 
 
-# --- 1. Construction du solide 3D B-rep (build123d / OpenCascade) -------------
-
-
-def construire_solide_3d(piece: PieceExtraite, facteur_k: float = FACTEUR_K_DEFAUT) -> Part:
-    """Construit un solide B-rep valide (épaisseur réelle) depuis ``PieceExtraite``.
-
-    Réutilise la ligne médiane de ``modele3d.construire_profil_2d`` (plan X/Z),
-    l'épaissit de ``matiere.epaisseur`` puis l'extrude sur ``encombrement.largeur``
-    le long de l'axe Y.
-    """
-    largeur = piece.encombrement.largeur.valeur
-    if largeur is None or largeur <= 0:
-        msg = "Largeur d'encombrement absente ou invalide : impossible de construire le solide 3D."
-        raise ErreurGeometrie(msg)
-    epaisseur = piece.matiere.epaisseur.valeur
-    if epaisseur is None or epaisseur <= 0:
-        msg = "Épaisseur de tôle absente ou invalide : impossible de construire le solide 3D."
-        raise ErreurGeometrie(msg)
-
-    points_2d = construire_profil_2d(piece, facteur_k)
-    try:
-        with BuildPart() as bp:
-            with BuildSketch(Plane.XZ):
-                with BuildLine() as ln:
-                    Polyline(*points_2d)
-                trace(ln.wires(), line_width=epaisseur)
-            extrude(amount=largeur)
-        solide = bp.part
-    except Exception as exc:
-        msg = f"Échec de construction du solide B-rep : {exc}"
-        raise ErreurGeometrie(msg) from exc
-
-    if solide is None or not solide.is_valid:
-        msg = "Solide B-rep invalide après construction."
-        raise ErreurGeometrie(msg)
-    return solide
+# --- 1. Solide 3D B-rep et projections : generateur_devis.solide3d (#107) ----
 
 
 def _echantillonner_aretes(aretes: list, n_par_arete: int = 8) -> list[tuple[float, float]]:
@@ -169,24 +116,6 @@ def _echantillonner_aretes(aretes: list, n_par_arete: int = 8) -> list[tuple[flo
             v = arete.position_at(float(t))
             pts.append((float(v.X), float(v.Y)))
     return pts
-
-
-def _projeter_hlr(
-    solide: Part, origin: tuple[float, float, float], up: tuple[float, float, float]
-) -> tuple[list, list]:
-    """Projection HLR OpenCascade strictement orthographique (arêtes visibles et cachées).
-
-    Le solide est centré à l'origine et ``look_at=(0, 0, 0), focus=None`` est imposé :
-    sans cela, ``build123d.drawing_view`` vise le centre de masse (décalé sur une équerre)
-    et incline la vue orthographique.
-    """
-    centre = solide.bounding_box().center()
-    solide_centre = Pos(-centre.X, -centre.Y, -centre.Z) * solide
-    if hasattr(solide_centre, "drawing_view"):
-        vis, hid = solide_centre.drawing_view(origin, up, look_at=(0.0, 0.0, 0.0), focus=None)
-    else:
-        vis, hid = solide_centre.project_to_viewport(origin, up)
-    return list(vis), list(hid)
 
 
 def projeter_vues_3d(
@@ -204,8 +133,9 @@ def projeter_vues_3d(
 
     resultats: dict[str, Silhouette] = {}
     for nom in vues:
-        origin, up, axe = _AXES_VUES[nom]
-        vis, hid = _projeter_hlr(solide_oriente, origin, up)
+        axe = _AXE_PROJECTION[nom]
+        projection = projeter_vue(solide_oriente, nom)
+        vis, hid = projection.visible, projection.cachee
         pts = _echantillonner_aretes(vis + hid, n_par_arete=6)
         if len(pts) < 3:
             resultats[nom] = Silhouette(vue=nom, axe_projection=axe, points=pts, aire_mm2=0.0)
@@ -240,7 +170,8 @@ def rendre_vues_3d_png(
 
     for ax, nom in zip(axes_list, vues, strict=False):
         titre, origin, up = specs[nom]
-        vis, hid = _projeter_hlr(solide, origin, up)
+        projection = projeter_vue(solide, origin=origin, up=up)
+        vis, hid = projection.visible, projection.cachee
         all_x: list[float] = []
         all_y: list[float] = []
 
@@ -580,12 +511,11 @@ def comparer_geometrique(
     perturbateur: TypePerturbation | None,
     conforme_verite: bool,
     seuil_iou: float = 0.75,
-    facteur_k: float = FACTEUR_K_DEFAUT,
 ) -> ComparaisonResultat:
     """Approche 1 : isolation des vues sur le plan réel + recherche de rotation 3D."""
     t0 = time.perf_counter()
     try:
-        solide = construire_solide_3d(piece, facteur_k=facteur_k)
+        solide = construire_solide_3d(piece)
         if not plan.images:
             raise ValueError("Aucune image dans le plan.")
         vues_plan = extraire_vues_plan(plan.images[0].donnees, max_vues=3)
@@ -677,12 +607,11 @@ def comparer_vlm(
     niveau: Literal[0, 1, 2, 3],
     perturbateur: TypePerturbation | None,
     conforme_verite: bool,
-    facteur_k: float = FACTEUR_K_DEFAUT,
 ) -> ComparaisonResultat:
     """Approche 2 : rendu headless des vues 3D + comparaison visuelle via ModeleVision."""
     t0 = time.perf_counter()
     try:
-        solide = construire_solide_3d(piece, facteur_k=facteur_k)
+        solide = construire_solide_3d(piece)
         if not plan.images:
             raise ValueError("Aucune image dans le plan.")
         png_3d = rendre_vues_3d_png(solide)
@@ -732,7 +661,6 @@ def comparer_piece(
     conforme_verite: bool,
     seuil_iou: float = 0.75,
     modele: ModeleVision | None = None,
-    facteur_k: float = FACTEUR_K_DEFAUT,
 ) -> ComparaisonResultat:
     """Point d'entrée unifié de comparaison 3D ↔ plan pour une approche donnée."""
     if approche == "geometrique":
@@ -744,7 +672,6 @@ def comparer_piece(
             perturbateur=perturbateur,
             conforme_verite=conforme_verite,
             seuil_iou=seuil_iou,
-            facteur_k=facteur_k,
         )
     if modele is None:
         return ComparaisonResultat(
@@ -766,7 +693,6 @@ def comparer_piece(
         niveau=niveau,
         perturbateur=perturbateur,
         conforme_verite=conforme_verite,
-        facteur_k=facteur_k,
     )
 
 

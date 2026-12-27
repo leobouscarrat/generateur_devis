@@ -18,7 +18,6 @@ from etude_extraction.comparaison3d import (
     comparer_geometrique,
     comparer_piece,
     comparer_vlm,
-    construire_solide_3d,
     extraire_vues_plan,
     metrique_chamfer,
     metrique_hausdorff95,
@@ -28,7 +27,6 @@ from etude_extraction.comparaison3d import (
     rendre_vues_3d_png,
 )
 from generateur_devis.extraction.documents import Plan
-from generateur_devis.geometrie import ErreurGeometrie
 from generateur_devis.llm.base import Image, ReponseModele
 from generateur_devis.schema.piece import (
     Aile,
@@ -39,8 +37,7 @@ from generateur_devis.schema.piece import (
     Pli,
     ProfilPliage,
 )
-
-FACTEUR_K = 0.40
+from generateur_devis.solide3d import construire_solide_3d
 
 
 def piece_support() -> PieceExtraite:
@@ -124,27 +121,8 @@ class _FauxModeleVision:
 # --- Construction 3D & projections --------------------------------------------
 
 
-def test_construire_solide_3d_piece_support():
-    solide = construire_solide_3d(piece_support(), facteur_k=FACTEUR_K)
-    assert solide.is_valid
-    # Volume attendu ~ développé (74.8) × épaisseur (2.0) × largeur (60.0) = 8976 mm³
-    assert solide.volume == pytest.approx(8976.0, rel=0.05)
-
-
-def test_construire_solide_3d_piece_plate():
-    solide = construire_solide_3d(piece_plate(), facteur_k=FACTEUR_K)
-    assert solide.is_valid
-    assert solide.volume == pytest.approx(100.0 * 50.0 * 2.0, rel=0.05)
-
-
-def test_construire_solide_3d_sans_profil_leve_erreur():
-    piece = piece_support().model_copy(update={"profil_pliage": None})
-    with pytest.raises(ErreurGeometrie):
-        construire_solide_3d(piece, facteur_k=FACTEUR_K)
-
-
 def test_projeter_vues_3d_retourne_vues_et_aire():
-    solide = construire_solide_3d(piece_support(), facteur_k=FACTEUR_K)
+    solide = construire_solide_3d(piece_support())
     proj = projeter_vues_3d(solide, vues=("dessus", "cote", "devant"))
     assert set(proj.vues.keys()) == {"dessus", "cote", "devant"}
     for vue in proj.vues.values():
@@ -153,7 +131,7 @@ def test_projeter_vues_3d_retourne_vues_et_aire():
 
 
 def test_rendre_vues_3d_png_produit_image_valide():
-    solide = construire_solide_3d(piece_support(), facteur_k=FACTEUR_K)
+    solide = construire_solide_3d(piece_support())
     png = rendre_vues_3d_png(solide)
     assert png.startswith(b"\x89PNG")
     im = PILImage.open(io.BytesIO(png))
@@ -190,7 +168,7 @@ def test_perturber_piece_copie_constructible(kind: str):
     assert perturbee is not originale
     assert perturbee != originale
     # La pièce perturbée reste constructible en 3D
-    solide = construire_solide_3d(perturbee, facteur_k=FACTEUR_K)
+    solide = construire_solide_3d(perturbee)
     assert solide.is_valid
 
 
