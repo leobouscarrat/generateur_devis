@@ -73,7 +73,7 @@ Sur une équerre à 1 pli (`test-000`, `test-005`), inverser le sens de l'unique
 ### 3.3 Deux défauts du prototype 3D révélés par le VLM
 L'inspection des explications du VLM sur les 2 faux positifs (`test-000-n0-ok`, `test-001-n2-ok`) a révélé deux bugs concrets de construction 3D :
 1. **Caméra inclinée dans `build123d.drawing_view` :** sans centrer le solide et passer explicitement `look_at=(0, 0, 0), focus=None`, `drawing_view` vise le centre de masse (décalé sur une équerre), inclinant les vues orthographiques et gonflant les emprises de +12 %. **Corrigé dans `comparaison3d.py`** (les vues sont redevenues exactement orthogonales).
-2. **Raccourcissement des cotes hors-tout par la ligne médiane à coins vifs :** `modele3d.construire_profil_2d` raccourcit chaque aile de `BD/2` pour conserver la longueur développée, puis l'extrusion épaissie n'ajoute que `e/2` (sans arc de rayon `R`). L'emprise extérieure du solide prototype est donc systématiquement trop courte de `BD/2 − e/2` (~1,25 mm sur une équerre, ~3 mm sur l'âme d'un U). Le VLM a mesuré et signalé exactement cet écart de 1,25 à 3 mm !
+2. **Raccourcissement des cotes hors-tout par la ligne médiane à coins vifs :** `modele3d.construire_profil_2d` raccourcit chaque aile de `BD/2` pour conserver la longueur développée, puis l'extrusion épaissie n'ajoute que `e/2` (sans arc de rayon `R`). L'emprise extérieure du solide prototype est donc systématiquement trop courte de `BD/2 − e/2` (~1,25 mm sur une équerre, ~3 mm sur l'âme d'un U). Le VLM a mesuré et signalé exactement cet écart de 1,25 à 3 mm ! **Corrigé par #107** : `generateur_devis/solide3d.py` modélise les vrais arcs de rayon `R`, et les cotes hors-tout du solide sont exactes à < 0,1 mm.
 
 ---
 
